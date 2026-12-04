@@ -4,6 +4,7 @@ import UIKit
 
 struct CaptureView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(SettingsStore.self) private var settings
     @Query(sort: \Idea.createdAt, order: .reverse) private var ideas: [Idea]
 
     @State private var draft = ""
@@ -15,6 +16,7 @@ struct CaptureView: View {
     @State private var prefixBeforeSpeech = ""
     @State private var applyingSpeech = false
     @State private var pressToken = UUID()
+    @State private var refineAttempts: [UUID: Int] = [:]
 
     var body: some View {
         NavigationStack {
@@ -27,6 +29,16 @@ struct CaptureView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("闪念")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("设置")
+                }
+            }
             .alert("没能保存", isPresented: saveAlertPresented) {
                 Button("好", role: .cancel) {}
             } message: {
@@ -113,7 +125,10 @@ struct CaptureView: View {
                 .listRowBackground(Color.clear)
             } else {
                 ForEach(ideas) { idea in
-                    IdeaRow(idea: idea, onRetry: nil)
+                    IdeaRow(idea: idea) {
+                        let id = idea.id
+                        Task { await refine(id) }
+                    }
                 }
             }
         }
@@ -126,9 +141,7 @@ struct CaptureView: View {
     }
 
     private var voiceInputEnabled: Bool {
-        let defaults = UserDefaults.standard
-        guard defaults.object(forKey: SettingsKeys.voiceInputEnabled) != nil else { return true }
-        return defaults.bool(forKey: SettingsKeys.voiceInputEnabled)
+        settings.voiceInputEnabled
     }
 
     private var saveAlertPresented: Binding<Bool> {
@@ -220,14 +233,65 @@ struct CaptureView: View {
         modelContext.insert(idea)
         do {
             try modelContext.save()
+            let id = idea.id
             applyingSpeech = true
             draft = ""
             applyingSpeech = false
             speechMessage = nil
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            Task { await refine(id) }
         } catch {
             modelContext.delete(idea)
             saveError = "这条闪念没有保存下来，请再试一次。"
         }
+    }
+
+    private func refine(_ id: UUID) async {
+        let token = (refineAttempts[id] ?? 0) + 1
+        refineAttempts[id] = token
+        guard let current = idea(id: id) else { return }
+        current.status = .processing
+        current.errorMessage = ""
+        try? modelContext.save()
+        let text = current.originalText
+        let request = settings.snapshot()
+
+        let background = UIApplication.shared.beginBackgroundTask(withName: "inkling.refine") {
+            Task { @MainActor in
+                self.markExpired(id, token: token)
+            }
+        }
+        let result = await AgentClient().analyze(text: text, settings: request)
+        if background != .invalid {
+            UIApplication.shared.endBackgroundTask(background)
+        }
+
+        guard refineAttempts[id] == token, let idea = idea(id: id) else { return }
+        switch result {
+        case .success(let value):
+            idea.category = value.category
+            idea.summary = value.summary
+            idea.nextStep = value.nextStep
+            idea.status = .succeeded
+            idea.errorMessage = ""
+        case .failure(let failure):
+            idea.status = .failed
+            idea.errorMessage = failure.message
+        }
+        try? modelContext.save()
+    }
+
+    private func markExpired(_ id: UUID, token: Int) {
+        guard refineAttempts[id] == token, let idea = idea(id: id), idea.status == .processing else { return }
+        idea.status = .failed
+        idea.errorMessage = "整理超时，请重试。"
+        try? modelContext.save()
+    }
+
+    private func idea(id: UUID) -> Idea? {
+        let target = id
+        var descriptor = FetchDescriptor<Idea>(predicate: #Predicate { $0.id == target })
+        descriptor.fetchLimit = 1
+        return try? modelContext.fetch(descriptor).first
     }
 }
