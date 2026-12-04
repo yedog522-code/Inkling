@@ -55,6 +55,18 @@ struct SettingsView: View {
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: settings.notificationsEnabled) { _, _ in
+            refreshNotifications()
+        }
+        .onChange(of: settings.frequency) { _, _ in
+            refreshNotifications()
+        }
+        .onChange(of: settings.notificationHour) { _, _ in
+            refreshNotifications()
+        }
+        .onChange(of: settings.notificationMinute) { _, _ in
+            refreshNotifications()
+        }
         .alert("需要通知权限", isPresented: permissionAlertPresented) {
             Button("前往系统设置") {
                 openSystemSettings()
@@ -113,6 +125,11 @@ struct SettingsView: View {
             settings.notificationsEnabled = false
             permissionMessage = "通知权限已被关闭。请到系统设置中允许「闪念」发送通知。"
         }
+    }
+
+    private func refreshNotifications() {
+        NotificationScheduler.shared.reschedule()
+        BackgroundRefresh.scheduleNext()
     }
 
     private func openSystemSettings() {

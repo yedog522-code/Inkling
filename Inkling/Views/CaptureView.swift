@@ -4,6 +4,7 @@ import UIKit
 
 struct CaptureView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(SettingsStore.self) private var settings
     @Query(sort: \Idea.createdAt, order: .reverse) private var ideas: [Idea]
 
@@ -38,6 +39,13 @@ struct CaptureView: View {
                     }
                     .accessibilityLabel("设置")
                 }
+            }
+            .task {
+                refreshNotifications()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active || phase == .background else { return }
+                refreshNotifications()
             }
             .alert("没能保存", isPresented: saveAlertPresented) {
                 Button("好", role: .cancel) {}
@@ -253,6 +261,7 @@ struct CaptureView: View {
         current.status = .processing
         current.errorMessage = ""
         try? modelContext.save()
+        refreshNotifications()
         let text = current.originalText
         let request = settings.snapshot()
 
@@ -279,6 +288,12 @@ struct CaptureView: View {
             idea.errorMessage = failure.message
         }
         try? modelContext.save()
+        refreshNotifications()
+    }
+
+    private func refreshNotifications() {
+        NotificationScheduler.shared.reschedule()
+        BackgroundRefresh.scheduleNext()
     }
 
     private func markExpired(_ id: UUID, token: Int) {
