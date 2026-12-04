@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 @main
@@ -7,5 +8,6 @@ struct InklingApp: App {
             Text("闪念")
                 .font(.largeTitle)
         }
+        .modelContainer(AppModel.container)
     }
 }
