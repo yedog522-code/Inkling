@@ -5,8 +5,7 @@ import SwiftUI
 struct InklingApp: App {
     var body: some Scene {
         WindowGroup {
-            Text("闪念")
-                .font(.largeTitle)
+            CaptureView()
         }
         .modelContainer(AppModel.container)
     }
