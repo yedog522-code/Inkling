@@ -301,12 +301,11 @@ struct CaptureView: View {
         idea.status = .failed
         idea.errorMessage = "整理超时，请重试。"
         try? modelContext.save()
+        refreshNotifications()
     }
 
     private func idea(id: UUID) -> Idea? {
-        let target = id
-        var descriptor = FetchDescriptor<Idea>(predicate: #Predicate { $0.id == target })
-        descriptor.fetchLimit = 1
-        return try? modelContext.fetch(descriptor).first
+        let stored = (try? modelContext.fetch(FetchDescriptor<Idea>())) ?? []
+        return stored.first { $0.id == id }
     }
 }
