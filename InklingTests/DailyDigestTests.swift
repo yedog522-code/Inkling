@@ -53,6 +53,21 @@ final class DailyDigestTests: XCTestCase {
         XCTAssertTrue(NotificationScheduler.allows(date: saturday, frequency: .daily, calendar: calendar))
     }
 
+    func testSearchMatchesOriginalTextAndIgnoresBlankQuery() {
+        XCTAssertFalse(
+            IdeaSearch.matches(originalText: "周末去散步", summary: "", category: "", nextStep: "", query: "  ")
+        )
+        XCTAssertTrue(
+            IdeaSearch.matches(originalText: "周末去散步", summary: "", category: "", nextStep: "", query: "散步")
+        )
+        XCTAssertTrue(
+            IdeaSearch.matches(originalText: "记一下", summary: "", category: "生活", nextStep: "把鞋准备好", query: "把鞋")
+        )
+        XCTAssertFalse(
+            IdeaSearch.matches(originalText: "周末去散步", summary: "出门", category: "生活", nextStep: "准备", query: "开会")
+        )
+    }
+
     func testNextFireDateIsLaterToday() {
         var components = DateComponents()
         components.calendar = calendar
