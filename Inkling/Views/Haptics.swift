@@ -2,13 +2,13 @@ import UIKit
 
 enum Haptics {
     private static let light = UIImpactFeedbackGenerator(style: .light)
-    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
     private static let selection = UISelectionFeedbackGenerator()
     private static let notice = UINotificationFeedbackGenerator()
 
     static func prepare() {
         light.prepare()
-        medium.prepare()
+        heavy.prepare()
         selection.prepare()
         notice.prepare()
     }
@@ -18,9 +18,10 @@ enum Haptics {
         light.prepare()
     }
 
-    static func press() {
-        medium.impactOccurred(intensity: 0.9)
-        medium.prepare()
+    /// 录音会话会掐掉刚响起的震动，所以在识别真正开始之后再触发。
+    static func voice() {
+        heavy.impactOccurred(intensity: 1)
+        heavy.prepare()
     }
 
     static func selectionChanged() {

@@ -216,7 +216,6 @@ struct CaptureView: View {
             speechMessage = "语音已经关上了。要说话的话，先到设置里打开。"
             return
         }
-        Haptics.press()
 
         let token = UUID()
         pressToken = token
@@ -244,6 +243,7 @@ struct CaptureView: View {
             }
             if case .recording = result {
                 isRecording = true
+                Haptics.voice()
             } else {
                 Haptics.warning()
                 show(result)

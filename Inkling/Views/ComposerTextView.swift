@@ -175,10 +175,16 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
         }
     }
 
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        Haptics.prepare()
+    }
+
     @objc private func holdChanged(_ gesture: UILongPressGestureRecognizer) {
         switch gesture.state {
         case .began:
             holdDidBegin = true
+            Haptics.prepare()
             onHoldBegan()
         case .ended, .cancelled:
             guard holdDidBegin else { return }
