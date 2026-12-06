@@ -61,13 +61,7 @@ struct ComposerTextView: UIViewRepresentable {
 final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
     var onHoldBegan: () -> Void = {}
     var onHoldEnded: () -> Void = {}
-    var isRecording = false {
-        didSet {
-            if isRecording != oldValue {
-                isEditable = !isRecording
-            }
-        }
-    }
+    var isRecording = false
 
     private let hold: UILongPressGestureRecognizer = {
         let gesture = UILongPressGestureRecognizer()
@@ -76,7 +70,6 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
         return gesture
     }()
     private var holdDidBegin = false
-    private var didRequireSystemHoldToFail = false
 
     private let placeholderLabel: UILabel = {
         let label = UILabel()
@@ -126,7 +119,8 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
         let lineHeight = font?.lineHeight ?? placeholderLabel.font.lineHeight
         placeholderLabel.frame = CGRect(x: originX, y: textContainerInset.top, width: width, height: lineHeight)
         placeholderLabel.isHidden = isFirstResponder || isRecording || !text.isEmpty
-        if text.isEmpty, contentOffset != .zero {
+        let holding = hold.state == .began || hold.state == .changed
+        if text.isEmpty, contentOffset != .zero, !holding {
             contentOffset = .zero
         }
     }
@@ -164,15 +158,21 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         positionPlaceholder()
-        guard !didRequireSystemHoldToFail else { return }
-        let systemHolds = (gestureRecognizers ?? []).filter { gesture in
-            gesture !== hold && gesture is UILongPressGestureRecognizer
-        }
-        guard !systemHolds.isEmpty else { return }
-        didRequireSystemHoldToFail = true
-        for gesture in systemHolds {
-            gesture.require(toFail: hold)
-        }
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        // 键盘和滚动手势可以并存。文本框自己的长按（光标放大镜）不能把录音掐掉。
+        gestureRecognizer === hold && other !== hold && !(other is UILongPressGestureRecognizer)
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === hold && other !== hold && other is UILongPressGestureRecognizer
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

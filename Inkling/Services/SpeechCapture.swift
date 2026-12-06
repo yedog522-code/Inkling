@@ -51,6 +51,7 @@ final class SpeechCapture {
     private var finalTranscript: String?
     private var recognitionError: String?
     private var tapInstalled = false
+    private var sessionID = UUID()
     private(set) var isRecording = false
 
     func preparePermissionsIfNeeded() async -> SpeechStart? {
@@ -91,10 +92,12 @@ final class SpeechCapture {
             isRecording = true
             return .recording
         } catch let error as SpeechCaptureError {
-            cleanupEngine()
+            tearDownEngine()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             return .failed(error.localizedDescription)
         } catch {
-            cleanupEngine()
+            tearDownEngine()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             return .failed("没有开始录音，请再试一次。")
         }
     }
@@ -103,47 +106,63 @@ final class SpeechCapture {
         guard isRecording || request != nil else {
             return SpeechOutcome(transcript: "", errorMessage: nil)
         }
+        let stoppingTask = task
+        let stoppingRequest = request
+        let stoppingSession = sessionID
+        task = nil
+        request = nil
         isRecording = false
         if audioEngine.isRunning {
             audioEngine.stop()
         }
+        stoppingRequest?.endAudio()
         removeTap()
-        request?.endAudio()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
 
-        let deadline = Date().addingTimeInterval(1)
-        while finalTranscript == nil && recognitionError == nil && Date() < deadline {
+        let deadline = Date().addingTimeInterval(1.2)
+        while finalTranscript == nil && recognitionError == nil && Date() < deadline && sessionID == stoppingSession {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
 
         let transcript = (finalTranscript ?? latestTranscript).trimmingCharacters(in: .whitespacesAndNewlines)
         let errorMessage = transcript.isEmpty ? (recognitionError ?? "没有听清，请再按住说一次。") : nil
-        task?.cancel()
-        task = nil
-        request = nil
-        audioEngine.reset()
+        stoppingTask?.cancel()
+        if sessionID == stoppingSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         return SpeechOutcome(transcript: transcript, errorMessage: errorMessage)
     }
 
     func cancel() {
+        sessionID = UUID()
         isRecording = false
         task?.cancel()
         task = nil
-        cleanupEngine()
+        tearDownEngine()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func startEngine(using recognizer: SFSpeechRecognizer) throws {
-        cleanupEngine()
+        sessionID = UUID()
+        let sessionToken = sessionID
+        task?.cancel()
+        task = nil
+        tearDownEngine()
+
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        try session.setCategory(
+            .playAndRecord,
+            mode: .default,
+            options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP]
+        )
+        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true, options: .notifyOthersOnDeactivation)
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.taskHint = .dictation
-        request.addsPunctuation = true
+        let onDevice = recognizer.supportsOnDeviceRecognition
+        request.requiresOnDeviceRecognition = onDevice
+        request.addsPunctuation = !onDevice
         self.request = request
 
         let input = audioEngine.inputNode
@@ -164,9 +183,10 @@ final class SpeechCapture {
             let isFinal = result?.isFinal ?? false
             let message = error.map(Self.describe)
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.sessionID == sessionToken else { return }
                 if let text, !text.isEmpty {
                     self.latestTranscript = text
+                    self.recognitionError = nil
                     if isFinal {
                         self.finalTranscript = text
                     }
@@ -179,13 +199,12 @@ final class SpeechCapture {
         }
     }
 
-    private func cleanupEngine() {
+    private func tearDownEngine() {
         if audioEngine.isRunning {
             audioEngine.stop()
         }
         removeTap()
         request = nil
-        audioEngine.reset()
     }
 
     private func removeTap() {
