@@ -22,24 +22,15 @@ struct CaptureView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                header
                 composer
                 ideaList
             }
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("闪念")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("设置")
-                }
-            }
+            .background(Ink.paper)
+            .toolbar(.hidden, for: .navigationBar)
+            .tint(Ink.accent)
             .task {
                 refreshNotifications()
             }
@@ -55,13 +46,31 @@ struct CaptureView: View {
         }
     }
 
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("闪念")
+                .font(.system(size: 34, weight: .regular, design: .serif))
+                .foregroundStyle(Ink.ink)
+            Spacer()
+            NavigationLink {
+                SettingsView()
+            } label: {
+                Text("设置")
+                    .font(.body)
+                    .foregroundStyle(Ink.inkSoft)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             if isRecording {
-                Label("正在录音，松手结束", systemImage: "record.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.red)
-                    .symbolEffect(.pulse, options: .repeating)
+                Text("正在听，松手即可。")
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.accent)
                     .accessibilityAddTraits(.updatesFrequently)
             }
 
@@ -72,48 +81,59 @@ struct CaptureView: View {
                     onHoldBegan: holdBegan,
                     onHoldEnded: holdEnded
                 )
-                .frame(minHeight: 120)
+                .frame(minHeight: 132)
 
                 if draft.isEmpty && !isRecording {
-                    Text("记下闪念…")
-                        .foregroundStyle(.tertiary)
-                        .padding(.top, 8)
-                        .padding(.leading, 8)
+                    Text("想到什么，就写在这里。")
+                        .font(Ink.serif(.title3))
+                        .foregroundStyle(Ink.inkSoft.opacity(0.7))
+                        .padding(.top, 4)
                         .allowsHitTesting(false)
                 }
             }
 
             if let speechMessage {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(speechMessage)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Ink.warn)
                         .fixedSize(horizontal: false, vertical: true)
                     if speechNeedsSettings {
-                        Button("前往系统设置") {
+                        Button("去系统设置") {
                             openSystemSettings()
                         }
-                        .font(.footnote.weight(.semibold))
+                        .font(.footnote)
+                        .foregroundStyle(Ink.accent)
                     }
                 }
             }
 
-            HStack {
+            HStack(alignment: .center) {
+                Text(isRecording ? "松手结束" : "按住这里说话")
+                    .font(.caption)
+                    .foregroundStyle(Ink.inkSoft)
                 Spacer()
                 Button(action: submit) {
                     Text("记下")
-                        .fontWeight(.semibold)
-                        .padding(.horizontal, 6)
+                        .font(.body)
+                        .foregroundStyle(canSubmit ? Ink.onAccent : Ink.onAccent.opacity(0.7))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .background(Ink.accent.opacity(canSubmit ? 1 : 0.35), in: Capsule())
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(trimmedDraft.isEmpty || isRecording)
+                .buttonStyle(.plain)
+                .disabled(!canSubmit)
             }
         }
-        .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(22)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Ink.line, lineWidth: 0.5)
+        }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
         .onChange(of: draft) { _, _ in
             if !applyingSpeech && !isRecording {
                 speechMessage = nil
@@ -123,25 +143,42 @@ struct CaptureView: View {
     }
 
     private var ideaList: some View {
-        List {
+        ScrollView {
             if ideas.isEmpty {
-                ContentUnavailableView(
-                    "还没有闪念",
-                    systemImage: "lightbulb",
-                    description: Text("写下一句，或长按输入框说话。")
-                )
-                .listRowBackground(Color.clear)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("这里还空着。")
+                        .font(Ink.serif(.title3))
+                        .foregroundStyle(Ink.ink)
+                    Text("写一句，或按住上面说话。")
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.inkSoft)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.top, 28)
             } else {
-                ForEach(ideas) { idea in
-                    IdeaRow(idea: idea) {
-                        let id = idea.id
-                        Task { await refine(id) }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(ideas) { idea in
+                        IdeaRow(idea: idea) {
+                            let id = idea.id
+                            Task { await refine(id) }
+                        }
+                        .padding(.vertical, 18)
+                        if idea.id != ideas.last?.id {
+                            Rectangle()
+                                .fill(Ink.line)
+                                .frame(height: 0.5)
+                        }
                     }
                 }
+                .padding(.horizontal, 22)
+                .padding(.bottom, 32)
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
+    }
+
+    private var canSubmit: Bool {
+        !trimmedDraft.isEmpty && !isRecording
     }
 
     private var trimmedDraft: String {
@@ -163,7 +200,7 @@ struct CaptureView: View {
         speechMessage = nil
         speechNeedsSettings = false
         guard voiceInputEnabled else {
-            speechMessage = "语音输入已关闭。可以在设置里重新打开。"
+            speechMessage = "语音已经关上了。要说话的话，先到设置里打开。"
             return
         }
 
@@ -206,7 +243,7 @@ struct CaptureView: View {
         Task {
             let outcome = await speech.stop()
             guard !outcome.transcript.isEmpty else {
-                speechMessage = outcome.errorMessage ?? "没有识别到内容，请再按住说一次。"
+                speechMessage = outcome.errorMessage ?? "没有听清，请再按住说一次。"
                 speechNeedsSettings = false
                 return
             }
@@ -250,7 +287,7 @@ struct CaptureView: View {
             Task { await refine(id) }
         } catch {
             modelContext.delete(idea)
-            saveError = "这条闪念没有保存下来，请再试一次。"
+            saveError = "这句话没能留下，请再试一次。"
         }
     }
 

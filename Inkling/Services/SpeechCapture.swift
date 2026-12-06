@@ -34,7 +34,7 @@ private enum SpeechCaptureError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .microphoneUnavailable:
-            return "这台设备暂时用不了麦克风。请在 iPhone 真机上重试，或检查系统是否允许访问麦克风。"
+            return "这台设备现在用不了麦克风。请换到 iPhone 上试，或检查系统是否允许使用麦克风。"
         }
     }
 }
@@ -64,7 +64,7 @@ final class SpeechCapture {
         if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
             await Self.requestSpeechPermission()
         }
-        return .askAgain("请再按住输入框开始说话。")
+        return .askAgain("请再按住这里说一次。")
     }
 
     func start() -> SpeechStart {
@@ -73,13 +73,13 @@ final class SpeechCapture {
         let microphone = AVAudioApplication.shared.recordPermission
         let speech = SFSpeechRecognizer.authorizationStatus()
         if microphone == .denied || speech == .denied || speech == .restricted {
-            return .denied("需要麦克风和语音识别权限，才能把说话记成文字。请到系统设置中允许「闪念」使用麦克风和语音识别。")
+            return .denied("要把说话记成文字，需要允许麦克风和语音识别。请到系统设置里为闪念打开这两项。")
         }
         if microphone != .granted || speech != .authorized {
-            return .askAgain("请再按住输入框开始说话。")
+            return .askAgain("请再按住这里说一次。")
         }
         guard let recognizer, recognizer.isAvailable else {
-            return .failed("语音识别当前不可用。请确认已联网，或稍后再试。")
+            return .failed("现在听不了。请确认网络，或稍后再试。")
         }
 
         latestTranscript = ""
@@ -95,7 +95,7 @@ final class SpeechCapture {
             return .failed(error.localizedDescription)
         } catch {
             cleanupEngine()
-            return .failed("没能开始录音，请再试一次。")
+            return .failed("没有开始录音，请再试一次。")
         }
     }
 
@@ -117,7 +117,7 @@ final class SpeechCapture {
         }
 
         let transcript = (finalTranscript ?? latestTranscript).trimmingCharacters(in: .whitespacesAndNewlines)
-        let errorMessage = transcript.isEmpty ? (recognitionError ?? "没有识别到内容，请再按住说一次。") : nil
+        let errorMessage = transcript.isEmpty ? (recognitionError ?? "没有听清，请再按住说一次。") : nil
         task?.cancel()
         task = nil
         request = nil
@@ -212,8 +212,8 @@ final class SpeechCapture {
     private static func describe(_ error: Error) -> String {
         let nsError = error as NSError
         if nsError.domain == "kAFAssistantErrorDomain" {
-            return "没有识别到内容，请再按住说一次。"
+            return "没有听清，请再按住说一次。"
         }
-        return "语音识别失败，请再试一次。"
+        return "没有听清，请再试一次。"
     }
 }

@@ -1,6 +1,15 @@
 import SwiftUI
 import UIKit
 
+enum ComposerFont {
+    static func serif(_ style: UIFont.TextStyle) -> UIFont {
+        let base = UIFont.preferredFont(forTextStyle: style)
+        guard let descriptor = base.fontDescriptor.withDesign(.serif) else { return base }
+        let font = UIFont(descriptor: descriptor, size: base.pointSize)
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: font)
+    }
+}
+
 struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String
     var isRecording: Bool
@@ -14,7 +23,7 @@ struct ComposerTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> ComposerUITextView {
         let view = ComposerUITextView()
         view.delegate = context.coordinator
-        view.accessibilityHint = "长按开始语音输入，松手结束"
+        view.accessibilityHint = "按住说话，松手结束"
         return view
     }
 
@@ -23,7 +32,9 @@ struct ComposerTextView: UIViewRepresentable {
         if uiView.text != text {
             uiView.text = text
         }
-        uiView.textColor = .label
+        uiView.textColor = Ink.inkUI
+        uiView.tintColor = Ink.accentUI
+        uiView.font = ComposerFont.serif(.title3)
         uiView.isRecording = isRecording
         uiView.onHoldBegan = onHoldBegan
         uiView.onHoldEnded = onHoldEnded
@@ -65,9 +76,9 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         backgroundColor = .clear
-        font = .preferredFont(forTextStyle: .body)
+        font = ComposerFont.serif(.title3)
         adjustsFontForContentSizeCategory = true
-        textContainerInset = UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4)
+        textContainerInset = UIEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
         hold.addTarget(self, action: #selector(holdChanged(_:)))
         hold.delegate = self
         addGestureRecognizer(hold)

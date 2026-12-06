@@ -5,18 +5,26 @@ struct IdeaRow: View {
     var onRetry: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                statusBadge
-                Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: 6) {
+                    if idea.status == .processing {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Ink.inkSoft)
+                    }
+                    Text(idea.status.title)
+                        .foregroundStyle(statusColor)
+                }
+                Spacer(minLength: 12)
                 Text(IdeaTime.label(for: idea.createdAt))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.inkSoft)
             }
+            .font(.caption)
 
             Text(idea.originalText)
-                .font(.body)
-                .foregroundStyle(.primary)
+                .font(Ink.serif(.title3))
+                .foregroundStyle(Ink.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
 
@@ -28,53 +36,39 @@ struct IdeaRow: View {
                 if !idea.errorMessage.isEmpty {
                     Text(idea.errorMessage)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Ink.warn)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let onRetry {
-                    Button("重试", action: onRetry)
-                        .buttonStyle(.bordered)
+                    Button("再试一次", action: onRetry)
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.accent)
+                        .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-    }
-
-    private var statusBadge: some View {
-        HStack(spacing: 6) {
-            if idea.status == .processing {
-                ProgressView()
-                    .controlSize(.small)
-            }
-            Text(idea.status.title)
-                .font(.caption.weight(.semibold))
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .foregroundStyle(statusColor)
-        .background(statusColor.opacity(0.15), in: Capsule())
     }
 
     private var statusColor: Color {
         switch idea.status {
         case .processing:
-            return .secondary
+            return Ink.inkSoft
         case .succeeded:
-            return .green
+            return Ink.accent
         case .failed:
-            return .red
+            return Ink.warn
         }
     }
 
     private func detail(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value.isEmpty ? "—" : value)
+                .foregroundStyle(Ink.inkSoft)
+            Text(value.isEmpty ? "还没有" : value)
                 .font(.subheadline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(value.isEmpty ? Ink.inkSoft : Ink.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

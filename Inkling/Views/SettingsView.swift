@@ -14,47 +14,72 @@ struct SettingsView: View {
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     .autocorrectionDisabled()
+                    .listRowBackground(Ink.card)
                 SecureField("API Key", text: $settings.apiKey)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .listRowBackground(Ink.card)
                 TextField("模型，例如 gpt-4o-mini", text: $settings.model)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .listRowBackground(Ink.card)
             } header: {
                 Text("接口")
+                    .font(.caption)
+                    .foregroundStyle(Ink.inkSoft)
+                    .textCase(nil)
             } footer: {
-                Text("填写兼容 OpenAI Chat Completions 的地址，例如 https://api.openai.com/v1。只填写到 /v1 即可，闪念会请求 chat/completions。API Key 只保存在本机钥匙串里。")
+                Text("用你自己的接口来整理这些话。地址写成 https://api.openai.com/v1 即可。密钥只留在这台手机的钥匙串里。")
             }
 
             if !settings.apiKeySaved {
                 Section {
-                    Text("API Key 没有写入钥匙串，请再输入一次。")
-                        .foregroundStyle(.red)
+                    Text("密钥没有放进钥匙串，请再写一次。")
+                        .foregroundStyle(Ink.warn)
+                        .listRowBackground(Ink.card)
                 }
             }
 
             Section {
                 Toggle("通知", isOn: notificationToggle)
+                    .listRowBackground(Ink.card)
                 Picker("频率", selection: $settings.frequency) {
                     ForEach(NotificationFrequency.allCases) { item in
                         Text(item.title).tag(item)
                     }
                 }
+                .listRowBackground(Ink.card)
                 DatePicker("时间", selection: notificationTime, displayedComponents: .hourAndMinute)
+                    .listRowBackground(Ink.card)
             } header: {
                 Text("通知")
+                    .font(.caption)
+                    .foregroundStyle(Ink.inkSoft)
+                    .textCase(nil)
             } footer: {
-                Text("默认每天 21:00。这是本机通知，不是服务器推送。当天没有闪念时不会提醒。打开通知时，系统会询问是否允许。")
+                Text("默认每天晚上九点。这一天还没写下东西时，不会提醒。通知由这台手机发出。")
             }
 
             Section {
                 Toggle("语音输入", isOn: $settings.voiceInputEnabled)
+                    .listRowBackground(Ink.card)
+            } header: {
+                Text("语音")
+                    .font(.caption)
+                    .foregroundStyle(Ink.inkSoft)
+                    .textCase(nil)
             } footer: {
-                Text("关闭后，长按输入框不会开始录音。")
+                Text("关上之后，按住输入区不会再录音。")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Ink.paper)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(Ink.paper, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .tint(Ink.accent)
         .onChange(of: settings.notificationsEnabled) { _, _ in
             refreshNotifications()
         }
@@ -73,7 +98,7 @@ struct SettingsView: View {
             }
             Button("好", role: .cancel) {}
         } message: {
-            Text(permissionMessage ?? "请在系统设置中允许「闪念」发送通知。")
+            Text(permissionMessage ?? "请在系统设置中允许闪念发送通知。")
         }
     }
 
@@ -115,15 +140,15 @@ struct SettingsView: View {
                 let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
                 settings.notificationsEnabled = granted
                 if !granted {
-                    permissionMessage = "没有允许通知，到点就不会提醒。可以在系统设置里重新打开。"
+                    permissionMessage = "还没有允许通知，到点就不会提醒。可以稍后在系统设置里打开。"
                 }
             } catch {
                 settings.notificationsEnabled = false
-                permissionMessage = "没有能请求通知权限，请稍后再试。"
+                permissionMessage = "这次没能问到通知权限，请稍后再试。"
             }
         default:
             settings.notificationsEnabled = false
-            permissionMessage = "通知权限已被关闭。请到系统设置中允许「闪念」发送通知。"
+            permissionMessage = "通知已经关掉了。请到系统设置里允许闪念提醒你。"
         }
     }
 
