@@ -87,23 +87,13 @@ struct CaptureView: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
 
-            ZStack(alignment: .topLeading) {
-                ComposerTextView(
-                    text: $draft,
-                    isRecording: isRecording,
-                    onHoldBegan: holdBegan,
-                    onHoldEnded: holdEnded
-                )
-                .frame(minHeight: 132)
-
-                if draft.isEmpty && !isRecording {
-                    Text("想到什么，就写在这里。")
-                        .font(Ink.serif(.title3))
-                        .foregroundStyle(Ink.inkSoft.opacity(0.7))
-                        .padding(.top, 4)
-                        .allowsHitTesting(false)
-                }
-            }
+            ComposerTextView(
+                text: $draft,
+                isRecording: isRecording,
+                onHoldBegan: holdBegan,
+                onHoldEnded: holdEnded
+            )
+            .frame(minHeight: 132)
 
             if let speechMessage {
                 VStack(alignment: .leading, spacing: 8) {
@@ -222,9 +212,11 @@ struct CaptureView: View {
         speechMessage = nil
         speechNeedsSettings = false
         guard voiceInputEnabled else {
+            Haptics.warning()
             speechMessage = "语音已经关上了。要说话的话，先到设置里打开。"
             return
         }
+        Haptics.press()
 
         let token = UUID()
         pressToken = token
@@ -253,6 +245,7 @@ struct CaptureView: View {
             if case .recording = result {
                 isRecording = true
             } else {
+                Haptics.warning()
                 show(result)
             }
         }
@@ -261,6 +254,7 @@ struct CaptureView: View {
     private func holdEnded() {
         pressToken = UUID()
         guard isRecording else { return }
+        Haptics.tap()
         isRecording = false
         Task {
             let outcome = await speech.stop()
@@ -300,6 +294,7 @@ struct CaptureView: View {
         modelContext.insert(idea)
         do {
             try modelContext.save()
+            Haptics.success()
             let id = idea.id
             applyingSpeech = true
             draft = ""
@@ -310,6 +305,7 @@ struct CaptureView: View {
         } catch {
             modelContext.delete(idea)
             saveError = "这句话没能留下，请再试一次。"
+            Haptics.warning()
         }
     }
 

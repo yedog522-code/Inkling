@@ -10,27 +10,41 @@ struct RootView: View {
     }
 }
 
+private enum InklingTab: Hashable {
+    case today
+    case all
+    case settings
+    case search
+}
+
 @available(iOS 18.0, *)
 private struct InklingTabBar: View {
     @State private var searchText = ""
+    @State private var tab = InklingTab.today
 
     var body: some View {
-        TabView {
-            Tab("今天", systemImage: "doc.text") {
+        TabView(selection: $tab) {
+            Tab("今天", systemImage: "doc.text", value: InklingTab.today) {
                 CaptureView(scope: .today, showsSettingsLink: false)
             }
-            Tab("全部", systemImage: "square.stack.3d.up") {
+            Tab("全部", systemImage: "square.stack.3d.up", value: InklingTab.all) {
                 CaptureView(scope: .all, showsComposer: false, showsSettingsLink: false)
             }
-            Tab("设置", systemImage: "gearshape") {
+            Tab("设置", systemImage: "gearshape", value: InklingTab.settings) {
                 NavigationStack {
                     SettingsView()
                 }
             }
-            Tab(role: .search) {
+            Tab(value: InklingTab.search, role: .search) {
                 IdeaSearchView(query: searchText)
                     .searchable(text: $searchText, prompt: "搜索闪念")
             }
+        }
+        .onChange(of: tab) { _, _ in
+            Haptics.selectionChanged()
+        }
+        .onAppear {
+            Haptics.prepare()
         }
         .modifier(SystemSearchTab())
         .modifier(LiquidGlassTabBar())

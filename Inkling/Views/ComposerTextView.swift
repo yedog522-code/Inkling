@@ -27,17 +27,21 @@ struct ComposerTextView: UIViewRepresentable {
         return view
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerUITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width > 1 else { return nil }
+        return CGSize(width: width, height: 132)
+    }
+
     func updateUIView(_ uiView: ComposerUITextView, context: Context) {
         context.coordinator.text = $text
-        if uiView.text != text {
+        // 组字期间回写 text 会清掉拼音标记，光标就叠到已打出的字上。
+        if uiView.markedTextRange == nil, uiView.text != text {
             uiView.text = text
         }
-        uiView.textColor = Ink.inkUI
-        uiView.tintColor = Ink.accentUI
-        uiView.font = ComposerFont.serif(.title3)
         uiView.isRecording = isRecording
         uiView.onHoldBegan = onHoldBegan
         uiView.onHoldEnded = onHoldEnded
+        uiView.refreshChrome()
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -49,6 +53,7 @@ struct ComposerTextView: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             text.wrappedValue = textView.text
+            (textView as? ComposerUITextView)?.refreshChrome()
         }
     }
 }
@@ -73,15 +78,70 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
     private var holdDidBegin = false
     private var didRequireSystemHoldToFail = false
 
-    override init(frame: CGRect, textContainer: NSTextContainer?) {
-        super.init(frame: frame, textContainer: textContainer)
+    private let placeholderLabel: UILabel = {
+        let label = UILabel()
+        label.text = "想到什么，就写在这里。"
+        label.isUserInteractionEnabled = false
+        label.isAccessibilityElement = false
+        label.backgroundColor = .clear
+        label.numberOfLines = 1
+        return label
+    }()
+
+    override init(frame: CGRect, textContainer incoming: NSTextContainer?) {
+        super.init(frame: frame, textContainer: incoming)
         backgroundColor = .clear
-        font = ComposerFont.serif(.title3)
         adjustsFontForContentSizeCategory = true
-        textContainerInset = UIEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
+        // 默认 lineFragmentPadding 是 5，光标会切进第一个字。占位和正文共用这里的边距。
+        textContainer.lineFragmentPadding = 0
+        textContainer.widthTracksTextView = true
+        textContainerInset = UIEdgeInsets(top: 2, left: 2, bottom: 8, right: 2)
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setContentHuggingPriority(.defaultLow, for: .horizontal)
+        insertSubview(placeholderLabel, at: 0)
+        applyTypography()
         hold.addTarget(self, action: #selector(holdChanged(_:)))
         hold.delegate = self
         addGestureRecognizer(hold)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: ComposerUITextView, _: UITraitCollection) in
+            view.applyTypography()
+        }
+        Haptics.prepare()
+    }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+    }
+
+    func refreshChrome() {
+        if markedTextRange == nil {
+            applyTypography()
+        }
+        positionPlaceholder()
+    }
+
+    private func positionPlaceholder() {
+        let originX = textContainerInset.left + textContainer.lineFragmentPadding
+        let width = max(0, bounds.width - originX - textContainerInset.right)
+        let lineHeight = font?.lineHeight ?? placeholderLabel.font.lineHeight
+        placeholderLabel.frame = CGRect(x: originX, y: textContainerInset.top, width: width, height: lineHeight)
+        placeholderLabel.isHidden = isFirstResponder || isRecording || !text.isEmpty
+        if text.isEmpty, contentOffset != .zero {
+            contentOffset = .zero
+        }
+    }
+
+    private func applyTypography() {
+        let next = ComposerFont.serif(.title3)
+        if font?.pointSize != next.pointSize || font?.fontName != next.fontName {
+            font = next
+        }
+        textColor = Ink.inkUI
+        tintColor = Ink.accentUI
+        placeholderLabel.font = next
+        placeholderLabel.textColor = UIColor { traits in
+            Ink.inkSoftUI.resolvedColor(with: traits).withAlphaComponent(0.7)
+        }
     }
 
     @available(*, unavailable)
@@ -89,8 +149,21 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
         nil
     }
 
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        positionPlaceholder()
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        positionPlaceholder()
+        return accepted
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        positionPlaceholder()
         guard !didRequireSystemHoldToFail else { return }
         let systemHolds = (gestureRecognizers ?? []).filter { gesture in
             gesture !== hold && gesture is UILongPressGestureRecognizer
