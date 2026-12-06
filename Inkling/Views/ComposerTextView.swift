@@ -64,12 +64,15 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
     var isRecording = false
 
     private let hold: UILongPressGestureRecognizer = {
-        let gesture = UILongPressGestureRecognizer()
+        let gesture = VoiceHoldGesture()
         gesture.minimumPressDuration = 0.4
         gesture.cancelsTouchesInView = false
+        gesture.delaysTouchesBegan = false
+        gesture.delaysTouchesEnded = false
         return gesture
     }()
     private var holdDidBegin = false
+    private var quietedHolds: [UILongPressGestureRecognizer] = []
 
     private let placeholderLabel: UILabel = {
         let label = UILabel()
@@ -164,15 +167,7 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {
-        // 键盘和滚动手势可以并存。文本框自己的长按（光标放大镜）不能把录音掐掉。
-        gestureRecognizer === hold && other !== hold && !(other is UILongPressGestureRecognizer)
-    }
-
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldBeRequiredToFailBy other: UIGestureRecognizer
-    ) -> Bool {
-        gestureRecognizer === hold && other !== hold && other is UILongPressGestureRecognizer
+        gestureRecognizer === hold && other !== hold
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -184,16 +179,58 @@ final class ComposerUITextView: UITextView, UIGestureRecognizerDelegate {
         switch gesture.state {
         case .began:
             holdDidBegin = true
+            quietOtherHolds()
             Haptics.prepare()
             onHoldBegan()
         case .ended, .cancelled:
+            restoreOtherHolds()
             guard holdDidBegin else { return }
             holdDidBegin = false
             onHoldEnded()
         case .failed:
+            restoreOtherHolds()
             holdDidBegin = false
         default:
             break
         }
+    }
+
+    private func quietOtherHolds() {
+        let others = (gestureRecognizers ?? []).compactMap { $0 as? UILongPressGestureRecognizer }.filter { $0 !== hold && $0.isEnabled }
+        for other in others {
+            other.isEnabled = false
+            quietedHolds.append(other)
+        }
+    }
+
+    private func restoreOtherHolds() {
+        for other in quietedHolds {
+            other.isEnabled = true
+        }
+        quietedHolds.removeAll()
+    }
+}
+
+/// 不拦系统手势门。门如果干等长按失败，控制台会出现 System gesture gate timed out。
+private final class VoiceHoldGesture: UILongPressGestureRecognizer {
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
+        if Self.isSystemGate(preventedGestureRecognizer) {
+            return false
+        }
+        return super.canPrevent(preventedGestureRecognizer)
+    }
+
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        if Self.isSystemGate(preventingGestureRecognizer) {
+            return true
+        }
+        if preventingGestureRecognizer is UILongPressGestureRecognizer {
+            return false
+        }
+        return super.canBePrevented(by: preventingGestureRecognizer)
+    }
+
+    fileprivate static func isSystemGate(_ gesture: UIGestureRecognizer) -> Bool {
+        String(describing: type(of: gesture)).contains("SystemGestureGate")
     }
 }
