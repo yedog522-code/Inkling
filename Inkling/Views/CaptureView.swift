@@ -2,7 +2,16 @@ import SwiftData
 import SwiftUI
 import UIKit
 
+enum IdeaScope {
+    case today
+    case all
+}
+
 struct CaptureView: View {
+    var scope: IdeaScope = .all
+    var showsComposer: Bool = true
+    var showsSettingsLink: Bool = true
+
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(SettingsStore.self) private var settings
@@ -23,7 +32,9 @@ struct CaptureView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
-                composer
+                if showsComposer {
+                    composer
+                }
                 ideaList
             }
             .frame(maxWidth: 640)
@@ -48,16 +59,18 @@ struct CaptureView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("闪念")
+            Text(showsComposer ? "闪念" : "全部")
                 .font(.system(size: 34, weight: .regular, design: .serif))
                 .foregroundStyle(Ink.ink)
             Spacer()
-            NavigationLink {
-                SettingsView()
-            } label: {
-                Text("设置")
-                    .font(.body)
-                    .foregroundStyle(Ink.inkSoft)
+            if showsSettingsLink {
+                NavigationLink {
+                    SettingsView()
+                } label: {
+                    Text("设置")
+                        .font(.body)
+                        .foregroundStyle(Ink.inkSoft)
+                }
             }
         }
         .padding(.horizontal, 22)
@@ -144,12 +157,12 @@ struct CaptureView: View {
 
     private var ideaList: some View {
         ScrollView {
-            if ideas.isEmpty {
+            if visibleIdeas.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("这里还空着。")
+                    Text(scope == .today ? "今天还空着。" : "这里还空着。")
                         .font(Ink.serif(.title3))
                         .foregroundStyle(Ink.ink)
-                    Text("写一句，或按住上面说话。")
+                    Text(showsComposer ? "写一句，或按住上面说话。" : "记下的话会出现在这里。")
                         .font(.subheadline)
                         .foregroundStyle(Ink.inkSoft)
                 }
@@ -158,13 +171,13 @@ struct CaptureView: View {
                 .padding(.top, 28)
             } else {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(ideas) { idea in
+                    ForEach(visibleIdeas) { idea in
                         IdeaRow(idea: idea) {
                             let id = idea.id
                             Task { await refine(id) }
                         }
                         .padding(.vertical, 18)
-                        if idea.id != ideas.last?.id {
+                        if idea.id != visibleIdeas.last?.id {
                             Rectangle()
                                 .fill(Ink.line)
                                 .frame(height: 0.5)
@@ -174,6 +187,15 @@ struct CaptureView: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, 32)
             }
+        }
+    }
+
+    private var visibleIdeas: [Idea] {
+        switch scope {
+        case .all:
+            return ideas
+        case .today:
+            return ideas.filter { Calendar.current.isDateInToday($0.createdAt) }
         }
     }
 

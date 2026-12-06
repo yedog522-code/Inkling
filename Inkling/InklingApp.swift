@@ -8,7 +8,7 @@ struct InklingApp: App {
 
     var body: some Scene {
         WindowGroup {
-            CaptureView()
+            RootView()
                 .environment(SettingsStore.shared)
         }
         .modelContainer(AppModel.container)
