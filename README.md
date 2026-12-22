@@ -1,5 +1,7 @@
 # 闪念
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 <p>
   <img src="Inkling/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="闪念图标：暖色底上一滴白墨" width="128">
 </p>
@@ -110,6 +112,7 @@ Bundle ID 是 `com.xiaopia.inkling`。测试目标是 `com.xiaopia.inkling.tests
 | `Inkling/Models/Idea.swift` | 一条闪念的本地数据。 |
 | `InklingTests/` | 接口地址、返回解析、摘要、搜索和通知时间的测试。 |
 | `Inkling-develop/` | 不参与编译。里面有交接说明、图标稿 `AppIcon.svg`，以及参考图 `IMG_6348.png`。这张参考图不是闪念自己的界面截图。 |
+| `LICENSE` | MITNC-1.0（MIT + NO CLAUDE License）全文。 |
 
 `Inkling-develop/闪念交接-2026-12-06.md` 写的时候，工程还只在一台 Mac 上。里面的 `/Users/xiaopia/Documents/Inkling` 是当时的本机路径。克隆本仓库之后，以仓库根目录为准。
 
@@ -118,3 +121,7 @@ Bundle ID 是 `com.xiaopia.inkling`。测试目标是 `com.xiaopia.inkling.tests
 在 Xcode 里按 `⌘U`，或选 Product → Test。测试目标是 `InklingTests`，覆盖这些行为：接口地址如何拼成 `chat/completions`、拒绝 `http`、解析 JSON（含代码块和 `next_step`）、把密钥从错误文本里抹掉、当天没有闪念时不生成摘要、搜索匹配原文、仅工作日会跳过周六，以及通知时间只落在当天尚未过去的时刻。
 
 `.gitignore` 已经排除 `.DS_Store`、`DerivedData/`、`build/`、`xcuserdata/`、`*.xcuserstate` 和 `.swiftpm/`。这些不要提交。
+
+## 许可证
+
+本仓库采用 `MITNC-1.0`（MIT + NO CLAUDE License）。完整条款见根目录的 [LICENSE](LICENSE)。
